@@ -7,7 +7,7 @@ import java.nio.channels.SocketChannel;
 public class CloudClient {
     private final String hostname;
     private final int port;
-    ConnectionGateway gatewayThread;
+    private ConnectionGateway gatewayThread;
 
     /**
      * Constructs a {@link CloudClient} with the specified hostname and port.
