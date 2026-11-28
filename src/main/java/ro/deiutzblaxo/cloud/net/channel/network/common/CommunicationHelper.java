@@ -15,7 +15,6 @@ public abstract class CommunicationHelper {
 
     private final static Logger logger = LogManager.getLogger(CommunicationHelper.class);
 
-
     /**
      * Sends a {@link PacketData} object over the given {@link SocketChannel}.
      *

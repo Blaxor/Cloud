@@ -1,9 +1,12 @@
 package ro.deiutzblaxo.cloud.net.channel.network.client;
 
+import lombok.Getter;
+import lombok.Setter;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import ro.deiutzblaxo.cloud.net.channel.data.objects.PacketData;
 import ro.deiutzblaxo.cloud.net.channel.network.common.CommunicationHelper;
+import ro.deiutzblaxo.cloud.net.channel.network.exceptions.CallBackIdGenerationFailureException;
 import ro.deiutzblaxo.cloud.net.channel.network.exceptions.DataHandlerException;
 import ro.deiutzblaxo.cloud.net.channel.network.exceptions.InputConnectionException;
 import ro.deiutzblaxo.cloud.threads.interfaces.CallBack;
@@ -20,19 +23,26 @@ import static ro.deiutzblaxo.cloud.net.channel.network.common.CommunicationHelpe
  * This class runs in a separate thread, continuously listening for incoming {@link PacketData}
  * and processing requests accordingly.
  */
-public class ConnectionGateway extends Thread {
+public class ClientConnectionGateway extends Thread {
 
-    private static final Logger logger = LogManager.getLogger(ConnectionGateway.class);
+    private static final Logger logger = LogManager.getLogger(ClientConnectionGateway.class);
     private final ConcurrentHashMap<Integer, CallBack<PacketData>> callBackConcurrentHashMap = new ConcurrentHashMap<>();
     private final SocketChannel socketChannel;
     private boolean running;
 
     /**
-     * Constructs a {@link ConnectionGateway} with the given socket channel.
+     * Default 50, used retries on Random Number Generation in case the ID of the CallBack already exists.
+     */
+    @Getter
+    @Setter
+    private int maxCallBackIdGenerationRetries = 50;
+
+    /**
+     * Constructs a {@link ClientConnectionGateway} with the given socket channel.
      *
      * @param socketChannel The socket channel used for communication with the server.
      */
-    public ConnectionGateway(SocketChannel socketChannel) {
+    public ClientConnectionGateway(SocketChannel socketChannel) {
         this.socketChannel = socketChannel;
         running = false;
     }
@@ -60,17 +70,26 @@ public class ConnectionGateway extends Thread {
 
             int callBackId = received.getHeader().getCallbackId();
             if (callBackId >= -1) {
-                if (callBackConcurrentHashMap.containsKey(callBackId)) {
-                    CallBack<PacketData> packetDataCallBack = callBackConcurrentHashMap.remove(callBackId);
-                    packetDataCallBack.finished(received);
-                    return;
+                CallBack<PacketData> packetDataCallBack = null;
+                synchronized (callBackConcurrentHashMap) {
+                    if (callBackConcurrentHashMap.containsKey(callBackId)) {
+                        packetDataCallBack = callBackConcurrentHashMap.remove(callBackId);
+                    }
+                }
+                if(packetDataCallBack != null){
+                    try {
+                        packetDataCallBack.finished(received);
+                    }catch (Exception e){
+                        logger.error("Failed to run the callback for the packet with callbackID {} of the type {}",
+                                callBackId ,packetDataCallBack.getClass().getName() , e);
+                    }
                 }
             }
             try {
                 PacketData response = process(socketChannel, received);
                 CommunicationHelper.send(socketChannel, response);
             } catch (DataHandlerException e) {
-                e.printStackTrace();
+                logger.error("Error while handling the data",e);
             }
         }
 
@@ -94,9 +113,19 @@ public class ConnectionGateway extends Thread {
      */
     public void makeRequestWithCallBack(PacketData packetData, CallBack<PacketData> callBack) {
         int callBackId = generateCallBackID();
-        packetData.getHeader().setCallbackId(callBackId);
-        callBackConcurrentHashMap.put(callBackId, callBack);
-        makeRequest(packetData);
+        int generationCallBackIdTries = 0;
+        synchronized (callBackConcurrentHashMap) {
+            while (callBackConcurrentHashMap.containsKey(callBackId) && generationCallBackIdTries < maxCallBackIdGenerationRetries) {
+                callBackId = generateCallBackID();
+                generationCallBackIdTries++;
+            }
+            if (callBackConcurrentHashMap.containsKey(callBackId) && generationCallBackIdTries >= maxCallBackIdGenerationRetries) {
+                throw new CallBackIdGenerationFailureException(String.format("Failed to generate the Call Back ID for the last call after %s retries",maxCallBackIdGenerationRetries));
+            }
+            packetData.getHeader().setCallbackId(callBackId);
+            callBackConcurrentHashMap.put(callBackId, callBack);
+            makeRequest(packetData);
+        }
     }
 
     /**

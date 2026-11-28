@@ -1,5 +1,6 @@
 package ro.deiutzblaxo.cloud.net.channel.network.server;
 
+import lombok.Getter;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import ro.deiutzblaxo.cloud.net.channel.data.objects.PacketData;
@@ -21,28 +22,28 @@ import static ro.deiutzblaxo.cloud.net.channel.network.common.CommunicationHelpe
 /**
  * Manages client connections and data processing for the server.
  */
-public class ConnectionGateway extends Thread {
+public class ServerConnectionGateway extends Thread {
 
     protected final static ExecutorService pool = Executors.newCachedThreadPool();
-    private static final Logger logger = LogManager.getLogger(ConnectionGateway.class);
-    private final int maxConnections;
-    Selector selector;
-    ServerSocketChannel serverSocketChannel;
+    private static final Logger logger = LogManager.getLogger(ServerConnectionGateway.class);
+    @Getter
+    private final Selector selector;
+    @Getter
+    private final ServerSocketChannel serverSocketChannel;
+    @Getter
     private int currentConnections;
 
     /**
-     * Constructs a {@link ConnectionGateway} with the specified selector, server socket
+     * Constructs a {@link ServerConnectionGateway} with the specified selector, server socket
      * channel, and maximum connections.
      *
      * @param selector            The {@link Selector} to monitor.
      * @param serverSocketChannel The {@link ServerSocketChannel} for client connections.
-     * @param maxConnections      The maximum number of concurrent connections allowed.
      */
-    public ConnectionGateway(Selector selector, ServerSocketChannel serverSocketChannel, int maxConnections) {
+    public ServerConnectionGateway(Selector selector, ServerSocketChannel serverSocketChannel) {
         this.selector = selector;
         this.serverSocketChannel = serverSocketChannel;
         this.setName("ConnectionGateway-Thread");
-        this.maxConnections = maxConnections;
     }
 
     /**
@@ -52,7 +53,7 @@ public class ConnectionGateway extends Thread {
     @Override
     public void run() {
         try {
-            while (true) {
+            while (selector.isOpen()) {
 
                 selector.select(); // Wait for events
                 Iterator<SelectionKey> keys = selector.selectedKeys().iterator();
@@ -60,7 +61,6 @@ public class ConnectionGateway extends Thread {
                 while (keys.hasNext()) {
                     SelectionKey key = keys.next();
                     keys.remove();
-
 
                     if (key.isAcceptable()) acceptConnection(key);
                     else if (key.isReadable()) readData(key);
@@ -107,11 +107,12 @@ public class ConnectionGateway extends Thread {
             });
         } catch (SocketException socketException) {
             logger.warn(socketException.getMessage());
+            currentConnections--;
             clientChannel.close();
-
-
         } catch (Throwable e) {
-            e.printStackTrace();
+            logger.error("Error handling the data read " , e);
+            currentConnections--;
+            clientChannel.close();
         }
 
 

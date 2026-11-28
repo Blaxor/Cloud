@@ -43,7 +43,7 @@ public class CloudServer {
         serverSocketChannel.configureBlocking(false);
         serverSocketChannel.register(selector, SelectionKey.OP_ACCEPT);
 
-        ConnectionGateway connectionGateway = new ConnectionGateway(selector, serverSocketChannel, 500);
+        ServerConnectionGateway connectionGateway = new ServerConnectionGateway(selector, serverSocketChannel);
         connectionGateway.start();
         _logger.info("The Cloud Server started on port: " + port);
     }

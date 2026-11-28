@@ -119,7 +119,7 @@ This library provides pluggable components for common Java development tasks. Ea
 #### Client-Side:
 1. `CloudClient(hostname, port)` → constructor stores connection details
 2. `start()` → opens `SocketChannel` → connects → configures blocking mode → creates `ConnectionGateway(socketChannel)`
-3. → Starts `ConnectionGateway` thread
+3. → Starts `ClientConnectionGateway` thread
 4. **Making Requests**:
    - `makeRequest(PacketData)` → serializes data → writes to server channel → no callback
    - `makeRequestWithCallBack(PacketData, CallBack<PacketData>)` → generates callback ID → stores in map → sends packet → waits for response
@@ -326,7 +326,7 @@ Configured programmatically via constructor:
 ### Network Configuration
 **CloudServer**:
 - `port` - Server listening port (required, no default)
-- Selector timeout: 500ms (hardcoded in `ConnectionGateway` constructor)
+- Selector timeout: 500ms (hardcoded in `ClientConnectionGateway` constructor)
 
 **CloudClient**:
 - `hostname` - Server hostname/IP (required, no default)
@@ -432,7 +432,7 @@ Configured programmatically via constructor:
 
 **CloudServer** (`net/channel/network/server/CloudServer.java`):
 - Opens `ServerSocketChannel` → non-blocking mode → registers `OP_ACCEPT` with `Selector`
-- Delegates to `ConnectionGateway` thread for event loop
+- Delegates to `ClientConnectionGateway` thread for event loop
 - Port binding: `InetAddress.getLocalHost()` (binds to local hostname, not 0.0.0.0)
 
 **Server ConnectionGateway** (`net/channel/network/server/ConnectionGateway.java`):
@@ -444,7 +444,7 @@ Configured programmatically via constructor:
 
 **CloudClient** (`net/channel/network/client/CloudClient.java`):
 - Opens `SocketChannel` → blocking mode → connects to server
-- Starts `ConnectionGateway` thread
+- Starts `ClientConnectionGateway` thread
 
 **Client ConnectionGateway** (`net/channel/network/client/ConnectionGateway.java`):
 
@@ -856,15 +856,15 @@ public class Handler1 extends StringHandler {
 
 **Issue**: Client callback never executes
 - **Cause**: Server not returning packet with callback ID, or callback ID mismatch
-- **Solution**: Verify server handler returns `PacketData` with same callback ID; check logs for exceptions in `ConnectionGateway`
+- **Solution**: Verify server handler returns `PacketData` with same callback ID; check logs for exceptions in `ClientConnectionGateway`
 
-**Issue**: `ConnectionGateway` thread dies silently
+**Issue**: `ClientConnectionGateway` thread dies silently
 - **Cause**: Unhandled exception in `run()` loop
 - **Solution**: Check logs for exceptions; wrap loop body in try-catch for debugging
 
 **Issue**: Server can't accept connections
 - **Cause**: `ServerSocketChannel` registered for wrong operation or selector not looping
-- **Solution**: Verify `OP_ACCEPT` registration; check `ConnectionGateway` thread started; look for "Cloud Server started" log
+- **Solution**: Verify `OP_ACCEPT` registration; check `ClientConnectionGateway` thread started; look for "Cloud Server started" log
 
 ### Redis Issues
 
@@ -936,7 +936,7 @@ public class Handler1 extends StringHandler {
 |---------------|-------|------------------|
 | **Root** | ERROR | Critical failures only |
 | **ro.deiutzblaxo.cloud.net.channel** | INFO | Connection events, request/response flow |
-| `ConnectionGateway` (client/server) | INFO | "Making request", "Running the callback" |
+| `ClientConnectionGateway` (client/server) | INFO | "Making request", "Running the callback" |
 | `CloudServer` | INFO | "The Cloud Server started on port: X" |
 | `RetryExecutor` | INFO/WARN/ERROR | Retry attempts: "Attempt N to execute operation failed", "Operation failed after X attempts" |
 | `CacheManagerTemplate` | DEBUG | Eviction events: "Working on evicting", "Evict cache key X" (requires level change) |
@@ -967,8 +967,8 @@ public class Handler1 extends StringHandler {
 | Class | Log Events |
 |-------|------------|
 | `CloudServer` | Server startup |
-| `ConnectionGateway` (client) | Request sending, callback execution |
-| `ConnectionGateway` (server) | Connection acceptance, packet processing |
+| `ClientConnectionGateway` (client) | Request sending, callback execution |
+| `ClientConnectionGateway` (server) | Connection acceptance, packet processing |
 | `RetryExecutor` | Retry attempts, failures |
 | `CacheManagerTemplate` | Cache eviction (DEBUG level) |
 | `MySQLManager` implementations | Database exceptions (stack traces) |
@@ -1079,7 +1079,7 @@ For issues, contributions, or questions, refer to repository documentation.
 
 ### Completeness:
 - ✅ **Entry point**: Library has no single entry point (utility library); all public classes documented
-- ✅ **Request tracing**: Network flow documented from `CloudClient/CloudServer` → `ConnectionGateway` → `Handler` → database/cache
+- ✅ **Request tracing**: Network flow documented from `CloudClient/CloudServer` → `ClientConnectionGateway` → `Handler` → database/cache
 - ✅ **Scheduled jobs**: No scheduled jobs (library doesn't include scheduler)
 - ✅ **Configuration usage**: All configuration documented (programmatic, no config files except log4j2.xml)
 

@@ -7,7 +7,7 @@ import java.nio.channels.SocketChannel;
 public class CloudClient {
     private final String hostname;
     private final int port;
-    private ConnectionGateway gatewayThread;
+    private ClientConnectionGateway gatewayThread;
 
     /**
      * Constructs a {@link CloudClient} with the specified hostname and port.
@@ -23,23 +23,23 @@ public class CloudClient {
     /**
      * Represents a client that connects to a remote cloud server via a socket.
      * This class initializes a connection to the specified hostname and port
-     * and manages communication through a {@link ConnectionGateway}.
+     * and manages communication through a {@link ClientConnectionGateway}.
      */
     public void start() throws IOException {
         SocketChannel socket = SocketChannel.open();
         socket.configureBlocking(true);
         socket.connect(new InetSocketAddress(hostname, port));
-        gatewayThread = new ConnectionGateway(socket);
+        gatewayThread = new ClientConnectionGateway(socket);
         gatewayThread.start();
     }
 
     /**
-     * Retrieves the {@link ConnectionGateway} instance responsible for managing
+     * Retrieves the {@link ClientConnectionGateway} instance responsible for managing
      * communication between the client and the server.
      *
-     * @return The {@link ConnectionGateway} handling the connection.
+     * @return The {@link ClientConnectionGateway} handling the connection.
      */
-    public ConnectionGateway getGateway() {
+    public ClientConnectionGateway getGateway() {
         return gatewayThread;
     }
 }
