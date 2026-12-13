@@ -23,8 +23,8 @@ public interface MySQLManager {
             for (int i = 0; i < values.length; i++) {
                 builder.append("?").append(i < values.length - 1 ? "," : ");");
             }
-            try (Connection connection = getConnection().getConnection()) {
-                PreparedStatement statement = connection.prepareStatement(builder.toString());
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement(builder.toString())) {
 
                 for (int i = 1; i <= values.length; i++) {
                     statement.setObject(i, values[i - 1]);
@@ -84,10 +84,15 @@ public interface MySQLManager {
 
     }*/
 
+    /**
+     * Returns whether a row exists whose {@code collum} equals {@code value}. The value is bound as a
+     * statement parameter; the table and column names must be trusted constants.
+     */
     default <T> boolean exists(@NonNull String table, @NonNull String collum, @NonNull T value) {
-        try {
-            try (Connection connection = getConnection().getConnection()) {
-                ResultSet set = connection.prepareStatement("SELECT * FROM " + table + " WHERE " + collum + "='" + value + "';").executeQuery();
+        try (Connection connection = getConnection().getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM " + table + " WHERE " + collum + " = ? LIMIT 1;")) {
+            statement.setObject(1, value);
+            try (ResultSet set = statement.executeQuery()) {
                 return set.next();
             }
         } catch (SQLException exception) {
@@ -109,8 +114,8 @@ public interface MySQLManager {
                 builder.append(valuesCollum[i]).append(" = ? ").append(i < valuesCollum.length - 1 ? "," : " ");
             }
             builder.append("WHERE ").append(keyCollum).append(" = ? ;");
-            try (Connection connection = getConnection().getConnection()) {
-                PreparedStatement statement = connection.prepareStatement(builder.toString());
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement(builder.toString())) {
 
                 int i = 1;
                 for (; i <= valuesCollum.length; i++) {
@@ -137,22 +142,21 @@ public interface MySQLManager {
         }
         query += " FROM " + table + " WHERE " + keyColumn + " = ? ;";
         try {
-            try (Connection connection = getConnection().getConnection()) {
-                PreparedStatement statement = connection.prepareStatement(query);
-
-
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement(query)) {
                 statement.setObject(1, key);
-                ResultSet r = statement.executeQuery();
-                if (!r.next())
-                    throw new NoFoundException("Data not found in table " + table + ", keyColumn:" + keyColumn + ", key:" + key + ", valueColumn: " + valueColumns);
-                HashMap<String, Object> hashMap = new HashMap<>();
-                for (int i = 0; i < valueColumns.length; i++) {
-                    if (types[i] == Blob.class)
-                        hashMap.put(valueColumns[i], r.getBlob(valueColumns[i]));
-                    else
-                        hashMap.put(valueColumns[i], r.getObject(valueColumns[i]));
+                try (ResultSet r = statement.executeQuery()) {
+                    if (!r.next())
+                        throw new NoFoundException("Data not found in table " + table + ", keyColumn:" + keyColumn + ", key:" + key + ", valueColumn: " + valueColumns);
+                    HashMap<String, Object> hashMap = new HashMap<>();
+                    for (int i = 0; i < valueColumns.length; i++) {
+                        if (types[i] == Blob.class)
+                            hashMap.put(valueColumns[i], r.getBlob(valueColumns[i]));
+                        else
+                            hashMap.put(valueColumns[i], r.getObject(valueColumns[i]));
+                    }
+                    return hashMap;
                 }
-                return hashMap;
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -167,16 +171,17 @@ public interface MySQLManager {
         String query = "SELECT " + valueColumn + " FROM " + table + " WHERE " + keyColumn + " = ? ;";
 
         try {
-            try (Connection connection = getConnection().getConnection()) {
-                PreparedStatement statement = connection.prepareStatement(query);
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement(query)) {
                 statement.setObject(1, key);
 
-                ResultSet r = statement.executeQuery();
-                if (!r.next())
-                    throw new NoFoundException("Data not found in table " + table + ", keyColumn:" + keyColumn + ", key:" + key + ", valueColumn: " + valueColumn);
-                if (type == Blob.class)
-                    return (T) r.getBlob(valueColumn);
-                return r.getObject(valueColumn, type);
+                try (ResultSet r = statement.executeQuery()) {
+                    if (!r.next())
+                        throw new NoFoundException("Data not found in table " + table + ", keyColumn:" + keyColumn + ", key:" + key + ", valueColumn: " + valueColumn);
+                    if (type == Blob.class)
+                        return (T) r.getBlob(valueColumn);
+                    return r.getObject(valueColumn, type);
+                }
             }
         } catch (SQLException e) {
             e.printStackTrace();
@@ -195,8 +200,9 @@ public interface MySQLManager {
             builder.append(columns[i]).append(i == columns.length - 1 ? ");" : ",");
         }
         try {
-            try (Connection connection = getConnection().getConnection()) {
-                connection.prepareStatement(builder.toString()).execute();
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement(builder.toString())) {
+                statement.execute();
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -206,9 +212,8 @@ public interface MySQLManager {
     default void createDataBase(@NonNull String database) {
 
         try {
-            try (Connection connection = getConnection().getConnection()) {
-
-                PreparedStatement statement = connection.prepareStatement("CREATE DATABASE IF NOT EXISTS ? ;");
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement("CREATE DATABASE IF NOT EXISTS ? ;")) {
                 statement.setString(1, database);
                 statement.execute();
             }
@@ -220,8 +225,10 @@ public interface MySQLManager {
 
     default void deleteRow(String table, String ByField, String field) {
         try {
-            try (Connection con = getConnection().getConnection()) {
-                con.prepareStatement("DELETE FROM " + table + " WHERE " + ByField + " = '" + field + "';").execute();
+            try (Connection con = getConnection().getConnection();
+                 PreparedStatement statement = con.prepareStatement("DELETE FROM " + table + " WHERE " + ByField + " = ?;")) {
+                statement.setObject(1, field);
+                statement.execute();
             }
         } catch (Exception e) {
             e.printStackTrace();
@@ -232,17 +239,15 @@ public interface MySQLManager {
     default String getLikeString(String table, String byField, String field, String get) throws NoFoundException {
 
         try {
-            try (Connection connection = getConnection().getConnection()) {
-                PreparedStatement statement = connection.prepareStatement("SELECT * FROM " + table + " WHERE " + byField + " LIKE ? ;");
-
-
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement("SELECT * FROM " + table + " WHERE " + byField + " LIKE ? ;")) {
                 statement.setObject(1, field);
-                ResultSet set = statement.executeQuery();
-
-                if (!(set.next())) {
-                    throw new NoFoundException("No data found");
+                try (ResultSet set = statement.executeQuery()) {
+                    if (!(set.next())) {
+                        throw new NoFoundException("No data found");
+                    }
+                    return set.getString(get);
                 }
-                return set.getString(get);
             }
         } catch (SQLException throwables) {
             throwables.printStackTrace();
@@ -255,8 +260,8 @@ public interface MySQLManager {
     default void setNull(String Table, String ByField, String search, String fieldToSet) {
 
         try {
-            try (Connection connection = getConnection().getConnection()) {
-                PreparedStatement statement = connection.prepareStatement("UPDATE " + Table + " SET " + fieldToSet + " = NULL WHERE " + ByField + "= ? ");
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement("UPDATE " + Table + " SET " + fieldToSet + " = NULL WHERE " + ByField + "= ? ")) {
                 statement.setObject(1, search);
                 statement.executeUpdate();
             }
@@ -268,8 +273,8 @@ public interface MySQLManager {
 
     default void delete(String table, String collum, String value) {
         try {
-            try (Connection connection = getConnection().getConnection()) {
-                PreparedStatement statement = connection.prepareStatement("DELETE FROM " + table + " WHERE " + collum + "=?;");
+            try (Connection connection = getConnection().getConnection();
+                 PreparedStatement statement = connection.prepareStatement("DELETE FROM " + table + " WHERE " + collum + "=?;")) {
                 statement.setObject(1, value);
                 statement.executeUpdate();
             }
